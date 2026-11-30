@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { resolve4, resolveCname } from "node:dns/promises";
 import { revalidatePath } from "next/cache";
 import {
-  getDb, and, eq, asc, sql, siteSettings, themes, media, pages, pageSections, menus, domains, redirects, bookingSettings, appointments, services,
+  getDb, and, eq, asc, sql, siteSettings, themes, media, pages, pageSections, menus, domains, redirects, bookingSettings, platformSettings, appointments, services,
   integrations, users, siteMembers, integrationTypes, appointmentStatus, siteRoles, audit, globalButtonKeys,
   type DayHours, type MenuItem, type DesignOptions,
 } from "@platform/db";
@@ -616,8 +616,33 @@ export async function domainOp(fd: FormData) {
 export async function saveBooking(fd: FormData) {
   const siteId = str(fd, "siteId");
   const { user } = await requireSiteAccess(siteId);
+  const section = str(fd, "section") || "availability";
+  if (section === "vehicle-api") {
+    const admin = await requireSuperAdmin();
+    return run(`/sites/${siteId}/booking?tab=vehicle-api`, async () => {
+      const db = getDb();
+      const [current] = await db
+        .select({ vehicleApi: platformSettings.vehicleApi })
+        .from(platformSettings)
+        .where(eq(platformSettings.id, "global"));
+      const existing = current?.vehicleApi ?? {};
+      const plateToVinToken = bool(fd, "clearPlateToVinToken") ? "" : str(fd, "plateToVinToken") || existing.plateToVinToken || "";
+      const clearCarApi = bool(fd, "clearCarApiCredentials");
+      const carApiToken = clearCarApi ? "" : str(fd, "carApiToken") || existing.carApiToken || "";
+      const carApiSecret = clearCarApi ? "" : str(fd, "carApiSecret") || existing.carApiSecret || "";
+      if (Boolean(carApiToken) !== Boolean(carApiSecret)) throw new Error("Enter both the CarAPI token and secret");
+      const vehicleApi = { plateToVinToken, carApiToken, carApiSecret };
+      if (current) await db.update(platformSettings).set({ vehicleApi }).where(eq(platformSettings.id, "global"));
+      else await db.insert(platformSettings).values({ id: "global", vehicleApi });
+      await audit(admin.id, null, "platform.vehicle-api.update", {
+        plateToVinConfigured: Boolean(plateToVinToken),
+        carApiConfigured: Boolean(carApiToken && carApiSecret),
+      });
+      revalidatePath("/sites", "layout");
+      return "Global vehicle API settings saved for all websites";
+    });
+  }
   return run(`/sites/${siteId}/booking`, async () => {
-    const section = str(fd, "section") || "availability";
     const values: Partial<typeof bookingSettings.$inferInsert> = {};
     if (section === "availability") {
       const time = (k: string) => {
@@ -638,15 +663,6 @@ export async function saveBooking(fd: FormData) {
         landingHeading: str(fd, "landingHeading") || "Book Your Service",
         appointmentHeading: str(fd, "appointmentHeading") || "Schedule Your Service Online",
       };
-    } else if (section === "vehicle-api") {
-      const [current] = await getDb().select({ vehicleApi: bookingSettings.vehicleApi }).from(bookingSettings).where(eq(bookingSettings.siteId, siteId));
-      const existing = current?.vehicleApi ?? {};
-      const plateToVinToken = bool(fd, "clearPlateToVinToken") ? "" : str(fd, "plateToVinToken") || existing.plateToVinToken || "";
-      const clearCarApi = bool(fd, "clearCarApiCredentials");
-      const carApiToken = clearCarApi ? "" : str(fd, "carApiToken") || existing.carApiToken || "";
-      const carApiSecret = clearCarApi ? "" : str(fd, "carApiSecret") || existing.carApiSecret || "";
-      if (Boolean(carApiToken) !== Boolean(carApiSecret)) throw new Error("Enter both the CarAPI token and secret");
-      values.vehicleApi = { plateToVinToken, carApiToken, carApiSecret };
     } else if (section === "notifications") {
       const parseEmails = (field: string, label: string) => {
         const parsed = [...new Set(emails(str(fd, field)).map((value) => value.toLowerCase()))];

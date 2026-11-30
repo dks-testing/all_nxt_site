@@ -9,6 +9,16 @@ import * as s from "./schema";
 
 export type ResolvedSite = { siteId: string; slug: string; status: s.SiteStatus };
 
+/** Returns the vehicle lookup credentials shared by every website. */
+export async function getGlobalVehicleApiSettings(): Promise<s.BookingVehicleApiSettings> {
+  const [settings] = await getDb()
+    .select({ vehicleApi: s.platformSettings.vehicleApi })
+    .from(s.platformSettings)
+    .where(eq(s.platformSettings.id, "global"))
+    .limit(1);
+  return settings?.vehicleApi ?? {};
+}
+
 /** Resolve a site by its database slug (no DNS/domain required). */
 export async function resolveSiteSlug(slug: string): Promise<ResolvedSite | null> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getDb, bookingSettings, appointments, siteSettings, themes, media as mediaTable, eq, desc, and, appointmentStatus } from "@platform/db";
+import { getDb, bookingSettings, platformSettings, appointments, siteSettings, themes, media as mediaTable, eq, desc, and, appointmentStatus } from "@platform/db";
 import { loadSite } from "@/lib/site";
 import { saveBooking, setAppointmentStatus } from "@/lib/actions/content";
 import { PageHeader, Card, Input, Textarea, Checkbox, Empty } from "@/components/ui";
@@ -9,31 +9,34 @@ import { MediaPicker } from "@/components/MediaPicker";
 import { DisabledDatesEditor } from "@/components/DisabledDatesEditor";
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const TABS = [["appointments", "Appointments"], ["availability", "Availability"], ["appearance", "Appearance & logo"], ["vehicle-api", "Vehicle API"], ["notifications", "Notifications"], ["templates", "Email & SMS templates"], ["fields", "Extra fields"]] as const;
+const TABS = [["appointments", "Appointments"], ["availability", "Availability"], ["appearance", "Appearance & logo"], ["vehicle-api", "Vehicle API (Global)"], ["notifications", "Notifications"], ["templates", "Email & SMS templates"], ["fields", "Extra fields"]] as const;
 const pill: Record<string, string> = { NEW: "bg-indigo-50 text-indigo-700", CONFIRMED: "bg-emerald-50 text-emerald-700", COMPLETED: "bg-slate-100 text-slate-600", CANCELLED: "bg-rose-50 text-rose-700" };
 const TOKENS = "{{business_name}}, {{business_phone}}, {{business_email}}, {{business_address}}, {{business_hours}}, {{logo_url}}, {{customer_name}}, {{customer_phone}}, {{customer_email}}, {{vehicle}}, {{date}}, {{time}}, {{dropoff}}, {{message}}";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; tab?: string }> }) {
   const { id } = await params;
   const { status, tab: requestedTab } = await searchParams;
-  await loadSite(id, "EDITOR");
+  const { user } = await loadSite(id, "EDITOR");
   const tab = TABS.some(([key]) => key === requestedTab) ? requestedTab! : "appointments";
   const db = getDb();
-  const [[b], [settings], [theme]] = await Promise.all([
+  const [[b], [settings], [theme], [globalSettings]] = await Promise.all([
     db.select().from(bookingSettings).where(eq(bookingSettings.siteId, id)),
     db.select().from(siteSettings).where(eq(siteSettings.siteId, id)),
     db.select().from(themes).where(eq(themes.siteId, id)),
+    db.select({ vehicleApi: platformSettings.vehicleApi }).from(platformSettings).where(eq(platformSettings.id, "global")),
   ]);
   const filter = appointmentStatus.find((value) => value === status);
   const appts = tab === "appointments" ? await db.select().from(appointments).where(filter ? and(eq(appointments.siteId, id), eq(appointments.status, filter)) : eq(appointments.siteId, id)).orderBy(desc(appointments.createdAt)).limit(100) : [];
   const appearance = b?.appearance ?? {};
-  const plateApiConfigured = Boolean(b?.vehicleApi?.plateToVinToken?.trim());
-  const carApiConfigured = Boolean(b?.vehicleApi?.carApiToken?.trim() && b?.vehicleApi?.carApiSecret?.trim());
+  const vehicleApi = globalSettings?.vehicleApi;
+  const plateApiConfigured = Boolean(vehicleApi?.plateToVinToken?.trim());
+  const carApiConfigured = Boolean(vehicleApi?.carApiToken?.trim() && vehicleApi?.carApiSecret?.trim());
+  const canManageGlobalSettings = user.globalRole === "SUPER_ADMIN";
   const assets = await db.select({ id: mediaTable.id, url: mediaTable.url, alt: mediaTable.alt, width: mediaTable.width, height: mediaTable.height }).from(mediaTable).where(eq(mediaTable.siteId, id)).orderBy(desc(mediaTable.createdAt));
   const publicOrigin = (process.env.SITES_APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
   return <>
-    <PageHeader title="Booking & appointments" description="Manage both website booking forms, availability, branding, recipients, and message templates from one place." />
+    <PageHeader title="Booking & appointments" description="Manage this website’s booking form, availability, branding, recipients, and message templates, with shared vehicle lookup across every website." />
     <nav className="mb-6 flex flex-wrap gap-2 border-b border-slate-200 pb-3" aria-label="Booking settings">{TABS.map(([key, label]) => <Link key={key} href={`/sites/${id}/booking?tab=${key}`} className={`rounded-md px-3 py-2 text-sm font-semibold ${tab === key ? "bg-indigo-50 text-[var(--color-brand)]" : "text-slate-600 hover:bg-slate-100"}`}>{label}</Link>)}</nav>
 
     {tab === "appointments" && <Card title="Appointment requests" actions={<form className="flex gap-2"><input type="hidden" name="tab" value="appointments" /><select name="status" defaultValue={status ?? ""} className="input"><option value="">All</option>{appointmentStatus.map((value) => <option key={value}>{value}</option>)}</select><button className="btn btn-secondary">Filter</button></form>}>
@@ -47,7 +50,22 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
     {tab === "appearance" && <Card title="Form appearance & logo" description="Icons are built in once and inherit the accent color automatically."><form action={saveBooking} className="grid gap-4 sm:grid-cols-3"><input type="hidden" name="siteId" value={id} /><input type="hidden" name="section" value="appearance" /><p className="help sm:col-span-3">Manage booking form colours in <Link className="font-semibold underline" href={`/sites/${id}/branding`}>Branding</Link>.</p><MediaPicker siteId={id} name="logoUrl" label="Booking logo" value={appearance.logoUrl ?? theme?.logoUrl ?? ""} assets={assets} publicOrigin={publicOrigin} maxWidth={800} className="sm:col-span-3" /><Input label="Landing form heading" name="landingHeading" defaultValue={appearance.landingHeading ?? "Book Your Service"} /><Input className="sm:col-span-2" label="Appointment page heading" name="appointmentHeading" defaultValue={appearance.appointmentHeading ?? "Schedule Your Service Online"} /><div className="sm:col-span-3"><SubmitButton>Save appearance</SubmitButton></div></form></Card>}
 
-    {tab === "vehicle-api" && <Card title="Vehicle lookup API" description="Configure credentials separately for this website. Secrets are used only by server-side booking routes and are never included in the public page."><form action={saveBooking} className="grid gap-5 sm:grid-cols-2"><input type="hidden" name="siteId" value={id} /><input type="hidden" name="section" value="vehicle-api" /><div className="flex flex-wrap gap-2 sm:col-span-2"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${plateApiConfigured ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>PlateToVIN: {plateApiConfigured ? "Configured" : "Not configured"}</span><span className={`rounded-full px-3 py-1 text-xs font-semibold ${carApiConfigured ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>CarAPI: {carApiConfigured ? "Configured" : "Not configured"}</span></div><Input className="sm:col-span-2" label="PlateToVIN authorization token" name="plateToVinToken" type="password" autoComplete="new-password" required={!plateApiConfigured} maxLength={4096} placeholder={plateApiConfigured ? "Configured — leave blank to keep the current token" : "Enter PlateToVIN token"} help="Used to convert a license plate and state into a VIN." /><Input label="CarAPI API token" name="carApiToken" type="password" autoComplete="new-password" required={!carApiConfigured} maxLength={4096} placeholder={carApiConfigured ? "Configured — leave blank to keep" : "Enter CarAPI token"} /><Input label="CarAPI API secret" name="carApiSecret" type="password" autoComplete="new-password" required={!carApiConfigured} maxLength={4096} placeholder={carApiConfigured ? "Configured — leave blank to keep" : "Enter CarAPI secret"} /><div className="grid gap-2 sm:col-span-2"><Checkbox label="Remove the saved PlateToVIN token" name="clearPlateToVinToken" /><Checkbox label="Remove the saved CarAPI token and secret" name="clearCarApiCredentials" /></div><p className="help sm:col-span-2">Blank fields preserve saved credentials. CarAPI powers the Year, Make, and Model dropdowns and decodes the VIN returned by PlateToVIN.</p><div className="sm:col-span-2"><SubmitButton>Save vehicle API</SubmitButton></div></form></Card>}
+    {tab === "vehicle-api" && <Card title="Global vehicle lookup API" description="One shared credential set powers vehicle lookup on every current and future website. Secrets are used only by server-side booking routes and are never included in a public page.">
+      <div className="flex flex-wrap gap-2">
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${plateApiConfigured ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>PlateToVIN: {plateApiConfigured ? "Configured globally" : "Not configured"}</span>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${carApiConfigured ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>CarAPI: {carApiConfigured ? "Configured globally" : "Not configured"}</span>
+      </div>
+      {canManageGlobalSettings ? <form action={saveBooking} className="mt-5 grid gap-5 sm:grid-cols-2">
+        <input type="hidden" name="siteId" value={id} />
+        <input type="hidden" name="section" value="vehicle-api" />
+        <Input className="sm:col-span-2" label="PlateToVIN authorization token" name="plateToVinToken" type="password" autoComplete="new-password" required={!plateApiConfigured} maxLength={4096} placeholder={plateApiConfigured ? "Configured globally — leave blank to keep the current token" : "Enter PlateToVIN token"} help="Used to convert a license plate and state into a VIN." />
+        <Input label="CarAPI API token" name="carApiToken" type="password" autoComplete="new-password" required={!carApiConfigured} maxLength={4096} placeholder={carApiConfigured ? "Configured globally — leave blank to keep" : "Enter CarAPI token"} />
+        <Input label="CarAPI API secret" name="carApiSecret" type="password" autoComplete="new-password" required={!carApiConfigured} maxLength={4096} placeholder={carApiConfigured ? "Configured globally — leave blank to keep" : "Enter CarAPI secret"} />
+        <div className="grid gap-2 sm:col-span-2"><Checkbox label="Remove the global PlateToVIN token" name="clearPlateToVinToken" /><Checkbox label="Remove the global CarAPI token and secret" name="clearCarApiCredentials" /></div>
+        <p className="help sm:col-span-2">Changes here take effect for all websites. Blank fields preserve the shared credentials. CarAPI powers the Year, Make, and Model dropdowns and decodes the VIN returned by PlateToVIN.</p>
+        <div className="sm:col-span-2"><SubmitButton>Save global vehicle API</SubmitButton></div>
+      </form> : <p className="mt-5 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Only a platform administrator can change these global credentials.</p>}
+    </Card>}
 
     {tab === "notifications" && <Card title="Recipients & confirmation" description="Configure email routing for new appointment notifications. Cc and Bcc apply only to the internal shop notification.">
       <form action={saveBooking} className="grid gap-4 sm:grid-cols-2">

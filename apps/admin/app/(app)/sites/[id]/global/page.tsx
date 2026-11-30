@@ -44,12 +44,12 @@ export default async function GlobalSettingsPage({ params }: { params: Promise<{
           <input type="hidden" name="globalButtonVisibility" value="1" />
           <div className="space-y-4">
             {([
-              ["schedule", "Schedule service", design.scheduleCtaLabel ?? "Schedule Service", design.scheduleCtaHref ?? "/make-an-appointment/"],
-              ["diagnostics", "Diagnostics", design.diagnosticsCtaLabel ?? "Start Diagnostics", design.diagnosticsCtaHref ?? "/diagnostics/"],
-              ["tires", "Tire finder", design.tiresCtaLabel ?? "Find the Right Tires", design.tiresCtaHref ?? "/tires/"],
-              ["about", "About us", design.aboutCtaLabel ?? "About Us", design.aboutCtaHref ?? "/about-us/"],
-              ["services", "Services", design.servicesCtaLabel ?? "View Services", design.servicesCtaHref ?? "/services/"],
-              ["call", "Call", design.callCtaLabel ?? "Call Now", design.callCtaHref ?? (settings?.phone ? `tel:${settings.phone.replace(/[^+\d]/g, "")}` : "")],
+              ["schedule", "Schedule service", design.scheduleCtaLabel ?? "Schedule Service", design.scheduleCtaHref ?? (design.globalButtonIds?.schedule ? "" : "/make-an-appointment/")],
+              ["diagnostics", "Diagnostics", design.diagnosticsCtaLabel ?? "Start Diagnostics", design.diagnosticsCtaHref ?? (design.globalButtonIds?.diagnostics ? "" : "/diagnostics/")],
+              ["tires", "Tire finder", design.tiresCtaLabel ?? "Find the Right Tires", design.tiresCtaHref ?? (design.globalButtonIds?.tires ? "" : "/tires/")],
+              ["about", "About us", design.aboutCtaLabel ?? "About Us", design.aboutCtaHref ?? (design.globalButtonIds?.about ? "" : "/about-us/")],
+              ["services", "Services", design.servicesCtaLabel ?? "View Services", design.servicesCtaHref ?? (design.globalButtonIds?.services ? "" : "/services/")],
+              ["call", "Call", design.callCtaLabel ?? "Call Now", design.callCtaHref ?? (design.globalButtonIds?.call ? "" : settings?.phone ? `tel:${settings.phone.replace(/[^+\d]/g, "")}` : "")],
             ] as const).map(([key, title, label, href]) => <div key={key} className="grid gap-3 rounded-xl border border-slate-200 p-4 lg:grid-cols-[150px_1fr_1.1fr_1.3fr] lg:items-end">
               <div className="space-y-2"><strong className="block text-sm">{title}</strong><Checkbox label={`Enable ${title.toLowerCase()}`} name={`globalButton:${key}:enabled`} defaultChecked={isGlobalButtonEnabled(design, key)} /></div>
               <Input label="Button label" name={`${key}CtaLabel`} defaultValue={label} required />

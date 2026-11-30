@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { bookingSettings, eq, getDb, resolveHost, resolveSiteSlug } from "@platform/db";
+import { getGlobalVehicleApiSettings, resolveHost, resolveSiteSlug } from "@platform/db";
 import { getVehicleMakes, getVehicleModels, VehicleApiError, type VehicleOption } from "@/lib/vehicle-api";
 
 export const dynamic = "force-dynamic";
@@ -23,18 +23,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Choose a valid model year and make." }, { status: 400 });
   }
 
-  const [booking] = await getDb()
-    .select({ vehicleApi: bookingSettings.vehicleApi })
-    .from(bookingSettings)
-    .where(eq(bookingSettings.siteId, site.siteId))
-    .limit(1);
-  const settings = booking?.vehicleApi;
+  const settings = await getGlobalVehicleApiSettings();
   if (!settings?.carApiToken?.trim() || !settings.carApiSecret?.trim()) {
     return NextResponse.json({ error: "Vehicle lookup is not configured." }, { status: 503 });
   }
 
   try {
-    const cacheKey = `${site.siteId}:${year}:${make}`;
+    const cacheKey = `${year}:${make}`;
     const cached = catalogCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       return NextResponse.json(cached.options, { headers: { "Cache-Control": "private, max-age=300" } });

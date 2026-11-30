@@ -64,6 +64,12 @@ async function main() {
       INDEX \`team_profiles_site_idx\` (\`site_id\`, \`sort_order\`)
     )`);
     console.log("READY team_profiles");
+    await conn.query(`CREATE TABLE IF NOT EXISTS \`platform_settings\` (
+      \`id\` VARCHAR(36) NOT NULL PRIMARY KEY,
+      \`vehicle_api\` JSON NULL,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    )`);
+    console.log("READY platform_settings");
     for (const [table, columns] of Object.entries(tables)) {
       const [exists] = await conn.execute<mysql.RowDataPacket[]>("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME=?", [name, table]);
       if (!exists.length) throw new Error(`Required Shop Platform table ${table} is missing; initialize the correct platform database first.`);
@@ -75,6 +81,20 @@ async function main() {
         console.log(`ADDED ${table}.${column}`);
       }
     }
+    // Seed the singleton from the most complete legacy per-site configuration.
+    await conn.query(`INSERT INTO \`platform_settings\` (\`id\`, \`vehicle_api\`)
+      SELECT 'global', \`vehicle_api\`
+      FROM \`booking_settings\`
+      WHERE \`vehicle_api\` IS NOT NULL
+      ORDER BY (
+        (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(\`vehicle_api\`, '$.plateToVinToken')), '') <> '') +
+        (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(\`vehicle_api\`, '$.carApiToken')), '') <> '') +
+        (COALESCE(JSON_UNQUOTE(JSON_EXTRACT(\`vehicle_api\`, '$.carApiSecret')), '') <> '')
+      ) DESC
+      LIMIT 1
+      ON DUPLICATE KEY UPDATE \`vehicle_api\` = COALESCE(\`platform_settings\`.\`vehicle_api\`, VALUES(\`vehicle_api\`))`);
+    await conn.query("INSERT IGNORE INTO `platform_settings` (`id`, `vehicle_api`) VALUES ('global', NULL)");
+    console.log("READY global vehicle API settings");
     // Convert legacy crew arrays into reusable profiles once, preserving page order and images.
     const [aboutSections] = await conn.query<mysql.RowDataPacket[]>("SELECT id, site_id, props FROM page_sections WHERE type='about'");
     for (const section of aboutSections) {

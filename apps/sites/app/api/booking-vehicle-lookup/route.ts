@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { bookingSettings, eq, getDb, resolveHost, resolveSiteSlug } from "@platform/db";
+import { getGlobalVehicleApiSettings, resolveHost, resolveSiteSlug } from "@platform/db";
 import { lookupLicensePlate, VehicleApiError } from "@/lib/vehicle-api";
 
 export const dynamic = "force-dynamic";
@@ -38,21 +38,16 @@ export async function POST(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   if (limited(`${site.siteId}:${ip}`)) return NextResponse.json({ error: "Too many vehicle lookups. Please try again shortly." }, { status: 429 });
 
-  const [booking] = await getDb()
-    .select({ vehicleApi: bookingSettings.vehicleApi })
-    .from(bookingSettings)
-    .where(eq(bookingSettings.siteId, site.siteId))
-    .limit(1);
-
   try {
-    const vehicle = await lookupLicensePlate(parsed.data.plate, parsed.data.state, booking?.vehicleApi ?? {});
+    const vehicleApi = await getGlobalVehicleApiSettings();
+    const vehicle = await lookupLicensePlate(parsed.data.plate, parsed.data.state, vehicleApi);
     return NextResponse.json({ vehicle }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof VehicleApiError && error.code === "not_found") {
       return NextResponse.json({ error: "Vehicle not found. Check the license plate and state." }, { status: 404 });
     }
     if (error instanceof VehicleApiError && error.code === "not_configured") {
-      return NextResponse.json({ error: "Vehicle lookup is not configured for this website." }, { status: 503 });
+      return NextResponse.json({ error: "Vehicle lookup is not configured." }, { status: 503 });
     }
     return NextResponse.json({ error: "Vehicle lookup is temporarily unavailable." }, { status: 502 });
   }

@@ -159,6 +159,15 @@ export type DesignOptions = {
 };
 export type VehicleInfo = { plate?: string; state?: string; vin?: string; year?: string; make?: string; model?: string };
 
+/* ---------- platform-wide settings ---------- */
+
+/** Singleton settings shared by every current and future website. */
+export const platformSettings = mysqlTable("platform_settings", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  vehicleApi: json("vehicle_api").$type<BookingVehicleApiSettings>(),
+  updatedAt: updatedAt(),
+});
+
 /* ---------- sites + domains ---------- */
 
 export const siteStatus = ["DRAFT", "PUBLISHED", "UNPUBLISHED", "ARCHIVED"] as const;
@@ -466,6 +475,7 @@ export const bookingSettings = mysqlTable("booking_settings", {
   formFields: json("form_fields").$type<BookingField[]>(),
   disabledDates: json("disabled_dates").$type<string[]>(),
   appearance: json("appearance").$type<BookingAppearance>(),
+  /** @deprecated Vehicle API credentials now live in platformSettings. Retained for migration compatibility. */
   vehicleApi: json("vehicle_api").$type<BookingVehicleApiSettings>(),
   adminEmailSubject: varchar("admin_email_subject", { length: 255 }),
   adminEmailTemplate: text("admin_email_template"),

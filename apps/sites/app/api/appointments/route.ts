@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, appointments, resolveHost, resolveSiteSlug, getSiteBundle } from "@platform/db";
+import { getDb, appointments, resolveHost, resolveSiteSlug, getSiteBundle, getGlobalVehicleApiSettings } from "@platform/db";
 import { sendEmail, sendSms } from "@/lib/notify";
 import { validateExtraFields } from "@platform/db/booking-fields";
 import { buildSlots, isDisabledBookingDate } from "@platform/db/booking";
@@ -83,7 +83,8 @@ export async function POST(req: Request) {
       vehicle = { plate, state, vin: d.vin?.toUpperCase(), year: d.year, make: d.make, model: d.model };
     } else {
       try {
-        const match = await lookupLicensePlate(plate, state, booking?.vehicleApi ?? {});
+        const vehicleApi = await getGlobalVehicleApiSettings();
+        const match = await lookupLicensePlate(plate, state, vehicleApi);
         vehicle = { plate, state, vin: match.vin, year: match.year, make: match.make, model: match.model };
       } catch (error) {
         if (error instanceof VehicleApiError && error.code === "not_found") {
