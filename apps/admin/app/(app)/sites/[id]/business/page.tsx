@@ -20,7 +20,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
         <Card title="Basics">
           <div className="grid gap-4 sm:grid-cols-2">
             <input type="hidden" name="businessName" value={s?.businessName ?? "Untitled"} />
-            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900 sm:col-span-2">Business name is managed from <a className="font-semibold underline" href={`/sites/${id}/global`}>Global settings</a> so it updates everywhere.</div>
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900 sm:col-span-2">Business name is managed from <a className="font-semibold underline" href={`/sites/${id}/site-settings`}>Site Settings</a> so it updates everywhere.</div>
             <Select label="Business type (schema.org)" name="businessType" defaultValue={s?.businessType ?? "AutoRepair"} options={["AutoRepair", "LocalBusiness", "TireShop", "AutoBodyShop", "AutoDealer", "HomeAndConstructionBusiness", "ProfessionalService"]} />
             <Input label="Tagline" name="tagline" defaultValue={s?.tagline ?? ""} className="sm:col-span-2" />
             <Input label="Phone" name="phone" defaultValue={s?.phone ?? ""} />

@@ -26,7 +26,7 @@ const DAYS: DayHours["day"][] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"
 export async function saveGlobalSettings(fd: FormData) {
   const siteId = str(fd, "siteId");
   const { user } = await requireSiteAccess(siteId);
-  return run(`/sites/${siteId}/global`, async () => {
+  return run(`/sites/${siteId}/site-settings`, async () => {
     const db = getDb();
     const businessName = str(fd, "businessName").trim() || "Untitled";
     const ownerName = str(fd, "ownerName").trim() || (/^Mick(?:'|’)?s Repair$/i.test(businessName) ? "Mick’s" : businessName);
@@ -80,7 +80,7 @@ export async function saveGlobalSettings(fd: FormData) {
     }
 
     await afterChange(siteId, user.id, "global-settings.update", { businessName, ownerName });
-    return "Global settings saved across the entire site";
+    return "Site settings saved across the entire site";
   });
 }
 

@@ -21,7 +21,7 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ i
   );
   return (
     <>
-      <PageHeader title="Integrations" description="Analytics and third-party tools for this site. The shared tire and diagnostics embed is managed in Global settings." />
+      <PageHeader title="Integrations" description="Analytics and third-party tools for this site. The shared tire and diagnostics embed is managed in Site Settings." />
       <form action={saveIntegrations} className="space-y-6">
         <input type="hidden" name="siteId" value={id} />
         <div className="grid gap-6 xl:grid-cols-2">

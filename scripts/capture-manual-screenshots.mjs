@@ -106,7 +106,7 @@ try {
   const siteId = sitePath.split("/")[2];
   const pages = [
     ["02-site-overview", `/sites/${siteId}`],
-    ["03-global-settings", `/sites/${siteId}/global`],
+    ["03-site-settings", `/sites/${siteId}/site-settings`],
     ["04-business-info", `/sites/${siteId}/business`],
     ["05-branding", `/sites/${siteId}/branding`],
     ["06-media-library", `/sites/${siteId}/media`],
